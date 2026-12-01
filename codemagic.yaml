@@ -1,0 +1,46 @@
+workflows:
+  ios-capacitor:
+    name: JIC Films iOS
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      # Must match the name you give the App Store Connect API key in Codemagic
+      app_store_connect: codemagic
+    environment:
+      node: 20
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.jicfilms.app
+      vars:
+        BUNDLE_ID: "com.jicfilms.app"
+        # Numeric Apple ID of the app (App Store Connect > App Information > Apple ID)
+        APP_STORE_APPLE_ID: "REPLACE_WITH_NUMERIC_APP_ID"
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          npm install
+      - name: Sync Capacitor iOS project
+        script: |
+          npx cap sync ios
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles
+      - name: Increment build number
+        script: |
+          cd ios/App
+          LATEST=$(app-store-connect get-latest-app-store-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          agvtool new-version -all $(($LATEST + 1))
+      - name: Build IPA
+        script: |
+          xcode-project build-ipa \
+            --workspace "ios/App/App.xcworkspace" \
+            --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
